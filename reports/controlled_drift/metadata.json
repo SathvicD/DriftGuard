@@ -1,0 +1,22 @@
+{
+  "seed": 42,
+  "window_size": 1000,
+  "calibration_runs": 100,
+  "trials": 20,
+  "reference_size": 5000,
+  "synthetic_training_size": 10000,
+  "thresholds": {
+    "ks_trip_distance": 0.0612,
+    "ks_passenger_count": 0.0492,
+    "tv_PULocationID": 0.0952,
+    "tv_DOLocationID": 0.09660000000000002,
+    "tv_pickup_hour": 0.08819999999999999,
+    "tv_pickup_weekday": 0.06359999999999999
+  },
+  "calibration_quantile": 0.99,
+  "python": "3.11.9",
+  "numpy": "2.4.6",
+  "pandas": "3.1.2",
+  "scipy": "1.17.1",
+  "sklearn": "1.9.1"
+}

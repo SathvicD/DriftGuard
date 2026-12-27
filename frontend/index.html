@@ -57,7 +57,7 @@ function render() {
     el("range").textContent = row.start + " → " + row.end + " · n = " + row.n;
     el("mae").textContent = fmt(err.mae);
     el("rmse").textContent = fmt(err.rmse);
-    el("notice").textContent = Number(row.n) < 100 ? "Small window: values are unstable; do not interpret as drift." : "";
+    el("notice").textContent = (row.eligible === "False" || row.eligible === "false" || (!row.eligible && Number(row.n) < 5000)) ? "Small window: values are unstable; do not interpret as drift." : "";
     el("prior").textContent = prior.nearest_prior ? "Window " + prior.nearest_prior + " · distance " + fmt(prior.distance) : "No prior comparison available.";
     const body = el("metrics");
     body.replaceChildren();

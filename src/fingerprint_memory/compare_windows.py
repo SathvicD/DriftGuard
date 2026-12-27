@@ -5,10 +5,10 @@ Only compare windows produced with the same reference and metric schema.
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from src.streaming.replay import NUMERIC, CATEGORICAL
+from src.feature_schema import METRICS as METRIC_SCHEMA
 
 ROOT = Path(__file__).resolve().parents[2]
-METRICS = ["ks_" + c for c in NUMERIC] + ["tv_" + c for c in CATEGORICAL]
+METRICS = list(METRIC_SCHEMA)
 OUTPUT_COLS = ["window", "n", "start", "end", "nearest_prior", "distance"]
 
 def compare(windows, min_n=5000):
@@ -31,14 +31,23 @@ def compare(windows, min_n=5000):
         raise ValueError("window IDs must be positive and strictly increasing")
     if d[["start", "end"]].isna().any().any() or (d["end"] < d["start"]).any():
         raise ValueError("window times must be present and ordered")
-    if np.any(d["start"].to_numpy()[1:] < d["end"].to_numpy()[:-1]):
+    starts, ends = d["start"].to_numpy()[1:], d["end"].to_numpy()[:-1]
+    # Older reports lacked eligibility and could share a boundary timestamp.
+    overlap = starts <= ends if "eligible" in windows else starts < ends
+    if np.any(overlap):
         raise ValueError("windows must be in chronological order without overlap")
     if not np.isfinite(values).all() or np.any(values < 0) or np.any(values > 1):
         raise ValueError("metric distances must be finite and in [0, 1]")
     d["window"] = ids.astype(int)
     d["n"] = counts.astype(int)
-    d = d.loc[counts >= min_n].reset_index(drop=True)
-    vectors = values[counts >= min_n]
+    eligible = counts >= min_n
+    if "eligible" in windows:
+        flags = windows["eligible"].astype(str).str.lower()
+        if not flags.isin(["true", "false"]).all():
+            raise ValueError("eligible must contain boolean values")
+        eligible &= flags.eq("true").to_numpy()
+    d = d.loc[eligible].reset_index(drop=True)
+    vectors = values[eligible]
     rows = []
     for i in range(len(d)):
         row = d.loc[i, ["window", "n", "start", "end"]].to_dict()
