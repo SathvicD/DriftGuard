@@ -37,8 +37,14 @@ def compare(windows, min_n=5000):
         raise ValueError("metric distances must be finite and in [0, 1]")
     d["window"] = ids.astype(int)
     d["n"] = counts.astype(int)
-    d = d.loc[counts >= min_n].reset_index(drop=True)
-    vectors = values[counts >= min_n]
+    eligible = counts >= min_n
+    if "eligible" in windows:
+        flags = windows["eligible"].astype(str).str.lower()
+        if not flags.isin(["true", "false"]).all():
+            raise ValueError("eligible must contain boolean values")
+        eligible &= flags.eq("true").to_numpy()
+    d = d.loc[eligible].reset_index(drop=True)
+    vectors = values[eligible]
     rows = []
     for i in range(len(d)):
         row = d.loc[i, ["window", "n", "start", "end"]].to_dict()

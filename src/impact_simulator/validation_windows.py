@@ -3,22 +3,22 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from src.streaming.replay import replay
+from src.streaming.replay import chronological_windows, replay
 from src.train_taxi import FEATURES
 
 ROOT = Path(__file__).resolve().parents[2]
 
-def evaluate(reference, current, model, window_size=5000):
-    result = replay(reference, current, window_size)
-    cur = current.copy()
-    cur["tpep_pickup_datetime"] = pd.to_datetime(cur["tpep_pickup_datetime"], errors="raise")
-    cur = cur.sort_values("tpep_pickup_datetime", kind="stable")
+def evaluate(reference, current, model, window_size=5000, min_window_size=None):
+    result = replay(reference, current, window_size, min_window_size)
+    windows, _ = chronological_windows(reference, current, window_size, min_window_size)
+    cur = pd.concat(windows)
     truth = pd.to_numeric(cur["fare_amount"], errors="raise").to_numpy(dtype=float)
     pred = np.asarray(model.predict(cur[FEATURES]), dtype=float)
     if pred.shape != truth.shape or not np.isfinite(truth).all() or not np.isfinite(pred).all():
         raise ValueError("expected finite targets and one finite prediction per row")
     errors = pred - truth
-    chunks = [errors[i:i + window_size] for i in range(0, len(errors), window_size)]
+    ends = np.cumsum(result["n"].to_numpy())
+    chunks = np.split(errors, ends[:-1])
     result["mae"] = [float(np.mean(np.abs(e))) for e in chunks]
     result["rmse"] = [float(np.sqrt(np.mean(e ** 2))) for e in chunks]
     return result
