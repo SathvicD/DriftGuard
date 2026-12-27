@@ -1,0 +1,11 @@
+Exploratory train vs validation distribution distances (0 to 1)
+Reference rows: 69999; current rows: 15001
+KS trip_distance: 0.0656
+KS passenger_count: 0.0233
+TV PULocationID: 0.1193
+TV DOLocationID: 0.0962
+TV pickup_hour: 0.7728
+TV pickup_weekday: 0.6800
+KS is maximum empirical CDF gap; TV is half the sum of category proportion differences.
+Descriptive only: no thresholds, alerts or causal/long-term drift claims.
+Short New Year sample with selection bias and time-of-day differences; test split untouched.

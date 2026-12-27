@@ -1,0 +1,11 @@
+Provisional Ridge post-trip fare model: chronological validation only
+Train rows: 69999; validation rows: 15001
+Features: trip_distance, passenger_count, PULocationID, DOLocationID, pickup_hour, pickup_weekday
+Ridge MAE: $3.10
+Ridge RMSE: $5.44
+Ridge median absolute error: $2.26
+Negative predictions: 0
+Mean comparator MAE: $12.55
+Mean comparator RMSE: $18.13
+Actual distance and drop-off zone may not be available at pickup.
+Short, biased sample; outliers remain. Not deployment-ready. Test split untouched.

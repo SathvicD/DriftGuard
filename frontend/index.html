@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DriftGuard | Validation explorer</title>
+<style>
+:root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0b1322; color: #e7eef8; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { padding: 24px 6%; border-bottom: 1px solid #26354a; background: #101d30; }
+header strong { color: #55dfcf; letter-spacing: .08em; }
+main { max-width: 1160px; margin: auto; padding: 34px 24px 70px; }
+h1 { font-size: 2rem; margin: 8px 0; } h2 { font-size: 1.1rem; margin: 0 0 8px; }
+p { color: #a9bbcf; line-height: 1.5; } .eyebrow { color: #55dfcf; font-size: .75rem; letter-spacing: .12em; text-transform: uppercase; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin: 24px 0; }
+.card, section { background: #142238; border: 1px solid #2a3c55; border-radius: 14px; padding: 20px; }
+.card span { display: block; color: #a9bbcf; font-size: .85rem; } .card b { display: block; font-size: 1.7rem; margin-top: 10px; }
+section { margin-top: 18px; } .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+select, button { background: #20334b; color: #fff; border: 1px solid #405773; border-radius: 8px; padding: 10px 14px; font: inherit; }
+button { cursor: pointer; } button:focus-visible, select:focus-visible { outline: 2px solid #55dfcf; }
+table { width: 100%; border-collapse: collapse; text-align: left; } th, td { padding: 12px 8px; border-bottom: 1px solid #2a3c55; }
+th { color: #a9bbcf; font-size: .8rem; } .bar { height: 7px; background: #2b4058; border-radius: 9px; overflow: hidden; } .bar i { display: block; height: 100%; background: #55dfcf; }
+.notice { color: #ffcf82; } .muted { color: #a9bbcf; } #error { color: #ff9b9b; } .table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<header><strong>DRIFTGUARD</strong> <span class="muted"> / validation explorer</span></header>
+<main>
+<div class="row"><div><span class="eyebrow">Exploratory replay</span><h1>Drift overview</h1><p>Inspect distribution shifts and model error across recorded validation windows.</p></div><button id="refresh" type="button">Refresh reports</button></div>
+<p id="error" role="alert"></p>
+<div class="grid">
+<div class="card"><span>Replay windows</span><b id="windows">—</b></div>
+<div class="card"><span>Observations</span><b id="observations">—</b></div>
+<div class="card"><span>Selected window MAE</span><b id="mae">—</b></div>
+<div class="card"><span>Selected window RMSE</span><b id="rmse">—</b></div>
+</div>
+<section>
+<div class="row"><div><h2>Window detail</h2><p id="range">Loading reports…</p></div><label>Window <select id="window" aria-label="Select validation window"></select></label></div>
+<p id="notice" class="notice"></p>
+<div class="table-wrap"><table><thead><tr><th>Feature / metric</th><th>Distance</th><th>Relative scale (0–1)</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<p class="muted">KS = Kolmogorov–Smirnov statistic; TV = total variation distance. These are descriptive values, not calibrated alerts.</p>
+</section>
+<section><h2>Nearest prior window</h2><p id="prior">—</p><p class="muted">Equal-weight RMS distance between six KS/TV magnitudes and earlier eligible windows in the same replay. Windows under 5,000 rows are excluded. Nearest does not imply recurrence or causation.</p></section>
+<p class="muted">Local, read-only view of an offline validation replay, not live monitoring. Errors use observed fares and post-trip features from an exploratory model; they are not live predictions or causal impact estimates.</p>
+</main>
+<script>
+const el = id => document.getElementById(id);
+const select = el("window");
+const fmt = v => v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? "—" : Number(v).toFixed(3);
+let reports = null;
+function render() {
+    const row = reports.replay.find(r => r.window === select.value);
+    if (!row) return;
+    const err = reports.errors.find(r => r.window === row.window) || {};
+    const prior = reports.nearest.find(r => r.window === row.window) || {};
+    el("range").textContent = row.start + " → " + row.end + " · n = " + row.n;
+    el("mae").textContent = fmt(err.mae);
+    el("rmse").textContent = fmt(err.rmse);
+    el("notice").textContent = Number(row.n) < 100 ? "Small window: values are unstable; do not interpret as drift." : "";
+    el("prior").textContent = prior.nearest_prior ? "Window " + prior.nearest_prior + " · distance " + fmt(prior.distance) : "No prior comparison available.";
+    const body = el("metrics");
+    body.replaceChildren();
+    for (const [key, value] of Object.entries(row)) {
+        if (!key.startsWith("ks_") && !key.startsWith("tv_")) continue;
+        const tr = document.createElement("tr");
+        const name = document.createElement("td"); name.textContent = key.replaceAll("_", " ");
+        const score = document.createElement("td"); score.textContent = fmt(value);
+        const cell = document.createElement("td"); const bar = document.createElement("div"); bar.className = "bar";
+        const fill = document.createElement("i"); const n = Number(value);
+        fill.style.width = Number.isFinite(n) && value !== "" ? Math.max(0, Math.min(100, n * 100)) + "%" : "0%";
+        bar.append(fill); cell.append(bar); tr.append(name, score, cell); body.append(tr);
+    }
+}
+function clearView(message) { reports = null; select.replaceChildren(); el("metrics").replaceChildren(); for (const id of ["windows", "observations", "mae", "rmse", "prior"]) el(id).textContent = "—"; el("notice").textContent = ""; el("range").textContent = "No report loaded"; el("error").textContent = message; }
+async function load() { const old = select.value; try { const response = await fetch("/api/reports", {cache: "no-store"}); const data = await response.json(); if (!response.ok) throw new Error(data.error || "Request failed"); if (!Array.isArray(data.replay) || !data.replay.length || !Array.isArray(data.errors) || !Array.isArray(data.nearest)) throw new Error("Reports are empty or malformed"); reports = data; select.replaceChildren(...data.replay.map(r => new Option("Window " + r.window + " · n = " + r.n, r.window))); if (data.replay.some(r => r.window === old)) select.value = old; el("windows").textContent = data.replay.length; el("observations").textContent = data.replay.reduce((sum, r) => sum + (Number(r.n) || 0), 0).toLocaleString(); el("error").textContent = ""; render(); } catch (e) { clearView("Unable to load reports: " + e.message); } }
+select.addEventListener("change", render);
+el("refresh").addEventListener("click", load);
+load();
+</script>
+</body>
+</html>

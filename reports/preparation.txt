@@ -1,0 +1,24 @@
+Provisional NYC Open Data taxi sample
+Raw: 175,021; valid: 146,364; sample: 100,000
+Filters: complete selected fields; dropoff after pickup; passengers 1-6; positive distance and fare; zone IDs 1-263.
+Sample without replacement, seed 42. Timestamp boundaries keep equal pickup times in the same split.
+             size                 min                 max
+split                                                    
+test        15000 2025-01-02 18:16:52 2025-01-02 23:59:57
+train       69999 2025-01-01 00:00:00 2025-01-02 14:29:28
+validation  15001 2025-01-02 14:29:30 2025-01-02 18:16:50
+Only about two days around New Year; not representative for long-term drift. Missing passenger rows are excluded, potentially biasing the sample.
+Distance and dropoff zone may be unavailable at prediction time; define the prediction point before modeling. Extreme positive outliers remain.
+
+Sample numeric summary:
+         fare_amount  trip_distance  passenger_count
+count  100000.000000  100000.000000    100000.000000
+mean       20.096555       3.746431         1.491440
+std        18.336995       4.777934         0.908986
+min         0.010000       0.010000         1.000000
+25%         8.600000       1.060000         1.000000
+50%        13.500000       1.830000         1.000000
+75%        22.600000       3.750000         2.000000
+max       484.600000      84.420000         6.000000
+
+Source: NYC Open Data, 2025 Yellow Taxi Trip Data; pickup query Jan 1 00:00 through Jan 3 00:00, 2025 inclusive. No weekend trips in this sample.

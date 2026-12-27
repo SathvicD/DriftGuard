@@ -1,0 +1,6 @@
+Provisional mean-fare baseline (predicts training mean; ignores input features)
+Train rows: 69999; validation rows: 15001
+Constant prediction: $20.20
+Validation MAE: $12.55
+Validation RMSE: $18.13
+Test split was not evaluated. Results are only a naive comparator on a short, biased provisional sample; see preparation.txt.
