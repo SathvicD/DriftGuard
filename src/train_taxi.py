@@ -10,8 +10,13 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 ROOT = Path(__file__).resolve().parents[1]
-NUMERIC = ["trip_distance", "passenger_count"]
-CATEGORICAL = ["PULocationID", "DOLocationID", "pickup_hour", "pickup_weekday"]
+if __package__:
+    from src.feature_schema import NUMERIC as NUMERIC_SCHEMA, CATEGORICAL as CATEGORICAL_SCHEMA
+else:  # Preserve python src/train_taxi.py as well as module execution.
+    from feature_schema import NUMERIC as NUMERIC_SCHEMA, CATEGORICAL as CATEGORICAL_SCHEMA
+
+NUMERIC = list(NUMERIC_SCHEMA)
+CATEGORICAL = list(CATEGORICAL_SCHEMA)
 FEATURES = NUMERIC + CATEGORICAL
 
 def make_model():

@@ -3,14 +3,14 @@ from pathlib import Path
 import joblib
 import numpy as np
 import pandas as pd
-from src.streaming.replay import chronological_windows, replay
+from src.streaming.replay import chronological_windows, describe_windows
 from src.train_taxi import FEATURES
 
 ROOT = Path(__file__).resolve().parents[2]
 
 def evaluate(reference, current, model, window_size=5000, min_window_size=None):
-    result = replay(reference, current, window_size, min_window_size)
-    windows, _ = chronological_windows(reference, current, window_size, min_window_size)
+    windows, minimum = chronological_windows(reference, current, window_size, min_window_size)
+    result = describe_windows(reference, windows, minimum)
     cur = pd.concat(windows)
     truth = pd.to_numeric(cur["fare_amount"], errors="raise").to_numpy(dtype=float)
     pred = np.asarray(model.predict(cur[FEATURES]), dtype=float)

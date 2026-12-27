@@ -10,15 +10,18 @@ import scipy
 import sklearn
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 
-from src.drift_detection.scenarios import SCENARIOS, distances, generate_scenario, synthetic_taxi
+from src.drift_detection.scenarios import SCENARIOS, EXTENDED_SCENARIOS, distances, generate_scenario, synthetic_taxi
 from src.train_taxi import FEATURES, make_model
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def run(seed=42, n=1000, calibration_runs=100, trials=20):
-    if n < 20 or calibration_runs < 20 or trials < 1:
-        raise ValueError("require n >= 20, calibration_runs >= 20, trials >= 1")
+def run(seed=42, n=1000, calibration_runs=100, trials=20, *,
+        weight=8.0, extended=False, joint=False):
+    for name, value, minimum in (("seed", seed, 0), ("n", n, 20),
+                                 ("calibration_runs", calibration_runs, 20), ("trials", trials, 1)):
+        if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+            raise ValueError(f"{name} must be an integer >= {minimum}")
     rng = np.random.default_rng(seed)
     # Independent fitting/reference/calibration/evaluation samples; the original taxi data is never read.
     training = synthetic_taxi(10000, rng)
@@ -28,12 +31,20 @@ def run(seed=42, n=1000, calibration_runs=100, trials=20):
                                 for _ in range(calibration_runs)])
     # Empirical 99th percentile feature thresholds for this synthetic distribution and sample size only.
     thresholds = calibration.quantile(.99, interpolation="higher")
+    if joint:
+        # Learn scale on the first calibration set, then calibrate the maximum
+        # normalized score on a separate set of normal windows.
+        scale = thresholds.clip(lower=1e-12)
+        joint_cal = pd.DataFrame([distances(reference, synthetic_taxi(n, rng))
+                                  for _ in range(calibration_runs)])
+        joint_cutoff = float((joint_cal / scale).max(axis=1).quantile(.95, interpolation="higher"))
+        thresholds = scale * joint_cutoff
     rows = []
     for trial in range(1, trials + 1):
         pool = synthetic_taxi(6 * n, rng)
         draw_seed = int(rng.integers(0, 2**32))
-        for scenario in SCENARIOS:
-            current = generate_scenario(pool, scenario, n, draw_seed)
+        for scenario in (EXTENDED_SCENARIOS if extended else SCENARIOS):
+            current = generate_scenario(pool, scenario, n, draw_seed, weight=weight)
             scores = distances(reference, current)
             flagged = [k for k, v in scores.items() if v > thresholds[k]]
             prediction = model.predict(current[FEATURES])
@@ -51,6 +62,11 @@ def run(seed=42, n=1000, calibration_runs=100, trials=20):
                     thresholds=thresholds.to_dict(), calibration_quantile=.99,
                     python=platform.python_version(), numpy=np.__version__, pandas=pd.__version__,
                     scipy=scipy.__version__, sklearn=sklearn.__version__)
+    if extended or joint or weight != 8.0:
+        metadata.update(weight=weight, extended=extended, joint=joint)
+    if joint:
+        metadata.update(joint_quantile=.95, joint_cutoff=joint_cutoff,
+                        joint_calibration_runs=calibration_runs, scale=scale.to_dict())
     return details, summary, metadata
 
 

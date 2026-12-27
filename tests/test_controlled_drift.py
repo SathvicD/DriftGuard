@@ -102,3 +102,65 @@ class WindowRegressionTests(unittest.TestCase):
         for minimum in [0, True, 3]:
             with self.assertRaises(ValueError):
                 replay(ref, cur, 2, minimum)
+
+
+class ReviewRegressionTests(unittest.TestCase):
+    def test_full_pool_and_constant_feature_rejected(self):
+        pool = synthetic_taxi(100, np.random.default_rng(42))
+        with self.assertRaisesRegex(ValueError, "smaller"):
+            generate_scenario(pool, "distance_shift", len(pool))
+        with self.assertRaisesRegex(ValueError, "variation"):
+            generate_scenario(pool.assign(trip_distance=2.), "distance_shift", 20)
+        # Normal and label-only scenarios may legitimately use the full pool.
+        self.assertEqual(len(generate_scenario(pool, "normal", len(pool))), len(pool))
+        self.assertEqual(len(generate_scenario(pool, "concept_shift", len(pool))), len(pool))
+
+    def test_reversed_or_unchanged_draw_rejected(self):
+        from unittest.mock import patch
+        pool = synthetic_taxi(10, np.random.default_rng(42))
+        pool["trip_distance"] = [1.] * 5 + [6.] * 5
+        with patch("src.drift_detection.scenarios.np.random.default_rng") as rng:
+            rng.return_value.choice.return_value = np.array([0, 1, 2])
+            with self.assertRaisesRegex(ValueError, "did not increase"):
+                generate_scenario(pool, "distance_shift", 3)
+
+    def test_categorical_shift(self):
+        pool = synthetic_taxi(6000, np.random.default_rng(42))
+        a = generate_scenario(pool, "location_shift", 1000, weight=4.)
+        self.assertGreater(a.PULocationID.le(5).mean(), pool.PULocationID.le(5).mean())
+        self.assertEqual(len(a.merge(pool, how="inner")), len(a))
+
+    def test_experiment_input_types(self):
+        for args in [(True, 20, 20, 1), (-1, 20, 20, 1), (42, 20.5, 20, 1),
+                     (42, 20, True, 1), (42, 20, 20, True), (42, 20, 20, 1.5)]:
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                run(*args)
+
+    def test_new_fingerprints_reject_shared_timestamp_but_legacy_accepts(self):
+        reference = frame(["2025-01-01"], [1])
+        current = frame(["2025-01-02", "2025-01-03"], [2, 3])
+        result = replay(reference, current, 1)
+        result.loc[1, "start"] = result.loc[0, "end"]
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            compare(result, min_n=1)
+        self.assertEqual(len(compare(result.drop(columns="eligible"), min_n=1)), 2)
+
+    def test_joint_calibration_and_study(self):
+        from src.drift_detection.robustness import study, wilson
+        detail, summary, meta = study(seeds=(42,), weights=(8.,), n=150, calibration_runs=20, trials=2)
+        self.assertEqual(len(detail), 12)
+        self.assertEqual(len(summary), 6)
+        settings = meta["runs"][0]
+        self.assertEqual(settings["joint_calibration_runs"], 20)
+        for name, scale in settings["scale"].items():
+            self.assertAlmostEqual(settings["thresholds"][name], scale * settings["joint_cutoff"])
+        flags = detail[list(settings["thresholds"])].gt(pd.Series(settings["thresholds"]))
+        self.assertEqual(flags.any(axis=1).tolist(), detail.input_alert.tolist())
+        normal = detail[detail.scenario.eq("normal")]
+        concept = detail[detail.scenario.eq("concept_shift")]
+        self.assertEqual(normal.input_alert.tolist(), concept.input_alert.tolist())
+        lo, hi = wilson(0, 20)
+        self.assertAlmostEqual(lo, 0.)
+        self.assertGreater(hi, 0.)
+        self.assertTrue((summary.wilson_low <= summary.input_alert_rate + 1e-12).all())
+        self.assertTrue((summary.wilson_high >= summary.input_alert_rate - 1e-12).all())

@@ -2,10 +2,9 @@
 from pathlib import Path
 import pandas as pd
 from src.drift_detection.batch_compare import numeric_ks, categorical_tv
+from src.feature_schema import NUMERIC, CATEGORICAL
 
 ROOT = Path(__file__).resolve().parents[2]
-NUMERIC = ("trip_distance", "passenger_count")
-CATEGORICAL = ("PULocationID", "DOLocationID", "pickup_hour", "pickup_weekday")
 
 def chronological_windows(reference, current, window_size=5000, min_window_size=None):
     """Keep equal timestamps together and merge a short tail into its predecessor.
@@ -45,6 +44,11 @@ def chronological_windows(reference, current, window_size=5000, min_window_size=
 
 def replay(reference, current, window_size=5000, min_window_size=None):
     windows, minimum = chronological_windows(reference, current, window_size, min_window_size)
+    return describe_windows(reference, windows, minimum)
+
+
+def describe_windows(reference, windows, minimum):
+    """Describe an already validated chronological partition."""
     rows = []
     for window in windows:
         row = {"window": len(rows) + 1, "n": len(window), "eligible": len(window) >= minimum}
